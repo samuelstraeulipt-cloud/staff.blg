@@ -705,11 +705,59 @@ await T.setShiftClosed('s1', D2, true);
 ok('...can set kein Frontdesk',
   (db.Sessions.find(x => x.title === 's1:' + D2 || x.title === 'shift:s1:' + D2) || {}).status === 'closed');
 await T.setShiftClosed('s1', D2, false);
-await threw('...but still has no Admin tab', () => T.getAdminQueue(YM), 'NOT_ADMIN');
 await threw('...nor imports the plan', () => T.importShiftPlan('2027-03-02\tFD-TUE\tBea Lang', false), 'NOT_ADMIN');
 db.Staff.find(p => p._id === 'bea').roles = 'coach,frontdesk';
 await threw('plain front desk cannot set who works a shift', () => T.setShiftStaff('s1', D1, 'bea'), 'NOT_ADMIN');
 await threw('...nor kein Frontdesk', () => T.setShiftClosed('s1', D1, true), 'NOT_ADMIN');
+
+console.log('\n— the front desk team leader gets the front desk half of Admin —');
+world();
+db.Staff.push({ _id: 'lynn', title: 'Lynn Frei', email: 'lynn@blg.ch', roles: 'frontdesk,fdlead',
+  disciplines: '', colour: '#123456' });
+as('anna');
+await T.recordAbsences([{ kind: 'class', refId: 'c1', date: D1 },
+  { kind: 'shift', refId: 's1', date: D1 }, { kind: 'shift', refId: 's1', date: D2 }]);
+const clsS = db.Sessions.find(x => x.kind === 'class' && x.date === D1);
+const sh1 = db.Sessions.find(x => x.kind === 'shift' && x.date === D1);
+const sh2 = db.Sessions.find(x => x.kind === 'shift' && x.date === D2);
+as('bea');
+await T.requestCover(clsS._id, 'want');
+await T.requestCover(sh1._id, 'want');
+const clsReq = db.CoverRequests.find(r => r.sessionId === clsS._id);
+const shReq = db.CoverRequests.find(r => r.sessionId === sh1._id);
+await threw('plain front desk has no Admin tab', () => T.getAdminQueue(YM), 'NOT_ADMIN');
+await threw('...and cannot assign a shift', () => T.assignCover(shReq._id), 'NOT_ADMIN');
+as('lynn');
+let lq = await T.getAdminQueue(YM);
+ok('the team leader opens Admin, scoped to the front desk', lq.scope === 'frontdesk', lq.scope);
+ok('...sees the handed-over shifts and nothing else',
+  lq.queue.length === 1 && lq.queue[0].kind === 'shift' &&
+  lq.noAsk.length === 1 && lq.noAsk[0].kind === 'shift' &&
+  lq.counts.handed === 2, [lq.queue, lq.noAsk, lq.counts]);
+ok('...and no SportsNow list', lq.sportsnow === null, lq.sportsnow);
+await threw('...cannot assign a class', () => T.assignCover(clsReq._id), 'NOT_ADMIN');
+await threw('...nor decline one', () => T.declineRequest(clsReq._id), 'NOT_ADMIN');
+await threw('...nor change its cover', () => T.unassignCover(clsS._id), 'NOT_ADMIN');
+await threw('...nor cancel its handover', () => T.cancelHandover(clsS._id), 'NOT_ADMIN');
+ok('...the class is untouched', db.Sessions.find(x => x._id === clsS._id).status === 'open'
+  && db.CoverRequests.find(r => r._id === clsReq._id).status === 'pending');
+await T.assignCover(shReq._id);
+ok('...assigns cover on a shift', db.Sessions.find(x => x._id === sh1._id).status === 'covered'
+  && db.Sessions.find(x => x._id === sh1._id).coveredById === 'bea');
+lq = await T.getAdminQueue(YM);
+ok('...which then shows as covered', lq.covered.length === 1 && lq.covered[0].sessionId === sh1._id, lq.covered);
+await T.unassignCover(sh1._id);
+ok('...can change a shift\'s cover', db.Sessions.find(x => x._id === sh1._id).status === 'open');
+await T.declineRequest(shReq._id);
+ok('...can decline a shift request', db.CoverRequests.find(r => r._id === shReq._id).status === 'declined');
+await T.cancelHandover(sh2._id);
+ok('...can cancel a shift handover', !db.Sessions.find(x => x._id === sh2._id));
+await threw('...still no Team absences', () => T.getTeamAbsences(YM), 'NOT_ADMIN');
+await threw('...nor the plan import', () => T.importShiftPlan('2027-03-02\tFD-TUE\tBea Lang', false), 'NOT_ADMIN');
+as('cara');
+const full = await T.getAdminQueue(YM);
+ok('an admin still sees classes and shifts', full.scope === 'all' &&
+  full.queue.some(x => x.kind === 'class'), full.queue);
 
 console.log('\n— front desk plan import —');
 world(); as('anna');

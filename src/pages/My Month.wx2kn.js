@@ -70,9 +70,10 @@ async function warmOthers(me) {
   const roles = [].concat((me && me.roles) || []).map(r => String(r).trim());
   const admin = roles.includes('admin');
   /* Team absences is admin-only on the backend: asking for it as a coach is a
-     wasted round trip that always fails. */
+     wasted round trip that always fails. The front desk team leader has the
+     front desk half of Admin, so hers is worth fetching too. */
   const wanted = ['month', 'open', 'sportsnow']
-    .concat(admin ? ['admin', 'team'] : [])
+    .concat(admin ? ['admin', 'team'] : (roles.includes('fdlead') ? ['admin'] : []))
     .concat(admin || roles.includes('frontdesk') ? ['frontdesk'] : []);
 
   for (const v of wanted) {
@@ -280,7 +281,7 @@ async function start() {
    tabs decide, and signing out and in again lands where it normally would. */
 const ASKABLE = {
   open: () => true, month: () => true, sportsnow: () => true,
-  admin: r => r.includes('admin'), team: r => r.includes('admin'),
+  admin: r => r.includes('admin') || r.includes('fdlead'), team: r => r.includes('admin'),
   frontdesk: r => r.includes('admin') || r.includes('frontdesk')
 };
 let askedUsed = false;

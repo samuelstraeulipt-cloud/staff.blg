@@ -1141,6 +1141,31 @@ console.log('\n— Add to calendar —');
   ok('leaving My month closes the pop-up', !(await q('#calDlg')));
 }
 
+console.log('\n— the front desk team leader\'s Admin —');
+{
+  const LYNN = { id: 'lynn', name: 'Lynn Frei', first: 'Lynn', roles: ['frontdesk', 'fdlead'],
+    disciplines: [], colour: '#123456' };
+  const txt = sel => page.evaluate(s => Array.from(document.querySelector('blg-teamhub-month')
+    .shadowRoot.querySelectorAll(s)).map(x => x.textContent.trim()), sel);
+  await set({ view: 'admin', me: LYNN, scope: 'frontdesk', from: '2027-02-01', today: '2027-03-01',
+    queue: [{ sessionId: 'x1', kind: 'shift', name: 'Front desk — Tuesday eve', date: '2027-03-02',
+      time: '16:00–20:00', ownerName: 'Anna Meier', status: 'open',
+      requests: [{ requestId: 'r1', name: 'Bea Lang', colour: '#f00', kind: 'want', at: null, approved: false }] }],
+    noAsk: [], covered: [], unstaffed: [], sportsnow: null, counts: { uncovered: 1, handed: 1 } }, 'ready', '');
+  const tabs = await txt('.nav button');
+  ok('she gets a Front desk admin tab, last', tabs[tabs.length - 1] === 'Front desk admin', tabs);
+  ok('...and no plain Admin or Team absences tab',
+    tabs.indexOf('Admin') === -1 && tabs.indexOf('Team absences') === -1, tabs);
+  ok('...the screen is titled for the front desk',
+    (await txt('h1')).some(t => t.indexOf('Front desk admin') > -1), await txt('h1'));
+  ok('...with the Assign button on the shift', (await txt('[data-assign]')).length === 1);
+  await set({ view: 'admin', me: ME, scope: 'all', from: '2027-02-01', today: '2027-03-01',
+    queue: [], noAsk: [], covered: [], unstaffed: [], sportsnow: null, counts: {} }, 'ready', '');
+  const at = await txt('.nav button');
+  ok('an admin still has one Admin tab, first', at[0] === 'Admin' &&
+    at.indexOf('Front desk admin') === -1, at);
+}
+
 console.log('\n— errors —');
 ok('no page errors at all', errs.length === 0, errs.slice(0, 4));
 

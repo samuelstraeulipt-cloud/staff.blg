@@ -177,7 +177,12 @@
       show: function () { return true; } },
     { key: 'team',      label: 'Team absences', built: true, show: isAdmin },
     { key: 'frontdesk', label: 'Front desk',    built: true,
-      show: function (me) { return isAdmin(me) || isFD(me); } }
+      show: function (me) { return isAdmin(me) || isFD(me); } },
+    /* The front desk team leader's Admin: the same screen, front desk shifts
+       only (the backend filters it and refuses classes). Last, beside Front
+       desk, so her everyday tabs keep their places. */
+    { key: 'admin',     label: 'Front desk admin', built: true,
+      show: function (me) { return isFdLead(me) && !isAdmin(me); } }
   ];
 
   /* How long ago a cover request came in — first come, first served needs it
@@ -878,7 +883,7 @@
   };
 
   /* Room for four labels across a phone, so the long ones get a short name. */
-  var DOCK_LABEL = { open: 'Open', team: 'Absences' };
+  var DOCK_LABEL = { open: 'Open', team: 'Absences', admin: 'Admin' };
 
   function dockIcon(key) {
     return '<svg viewBox="0 0 24 24" aria-hidden="true">' +
@@ -2439,10 +2444,14 @@
         covered = upcomingFirst(d.covered);
       var out = [this._flash(message, state), '<div class="page">'];
 
-      out.push(this._head('Admin',
-        'Absences record themselves — approving cover is the part that needs you'));
+      /* The front desk team leader gets this screen with shifts only. */
+      var fdOnly = d.scope === 'frontdesk';
+      out.push(this._head(fdOnly ? 'Front desk admin' : 'Admin',
+        fdOnly ? 'Handed-over front desk shifts — assigning cover is the part that needs you'
+               : 'Absences record themselves — approving cover is the part that needs you'));
 
-      out.push('<div class="hint" style="margin:-4px 0 14px">Every recorded absence from ' +
+      out.push('<div class="hint" style="margin:-4px 0 14px">Every ' +
+        (fdOnly ? 'handed-over shift' : 'recorded absence') + ' from ' +
         (d.from ? esc(fmtShort(d.from)) : 'the last 30 days') +
         ' on, soonest first — whatever month it falls in.</div>');
 

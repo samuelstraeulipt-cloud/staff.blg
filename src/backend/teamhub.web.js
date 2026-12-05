@@ -185,8 +185,10 @@ async function requireStaff() {
 const isAdmin = s => list(s.roles).includes('admin');
 /* The front desk team leader ("fdlead" in Staff.roles) is the admin of the
    front desk and nothing else: she corrects the hours on any shift, says who
-   works it and sets "kein Frontdesk". Classes, cover and the Admin tab stay
-   with the admins. The hours still count for whoever actually worked it. */
+   works it and sets "kein Frontdesk". She also gets the Admin tab, but only
+   its front desk half: handed-over shifts, who asked for them, and assigning
+   cover. Classes, Team absences, SportsNow and the plan import stay with the
+   admins. The hours still count for whoever actually worked it. */
 const isFdLead = s => list(s.roles).includes('fdlead');
 const isFdAdmin = s => isAdmin(s) || isFdLead(s);
 const pub = s => ({
@@ -1084,6 +1086,14 @@ function requireAdmin(staff) {
   if (!isAdmin(staff)) throw new Error('NOT_ADMIN');
   return staff;
 }
+/* Settling a handover — assign, decline, change cover, cancel. An admin may
+   settle anything; the front desk team leader only a front desk shift. Checked
+   against the session itself, so a class id sent by hand is refused too. */
+function requireMaySettle(staff, session) {
+  if (isAdmin(staff)) return staff;
+  if (isFdLead(staff) && session && session.kind === 'shift') return staff;
+  throw new Error('NOT_ADMIN');
+}
 
 /* ------------------------------------------------------ SportsNow to-dos
    SportsNow cannot be written to from outside, so whoever keeps it in step
@@ -1150,7 +1160,9 @@ export const markSportsNowDone = webMethod(Permissions.SiteMember, async (taskId
    kept only so older page code can still call this. */
 const ADMIN_LOOKBACK_DAYS = 30;
 export const getAdminQueue = webMethod(Permissions.SiteMember, async (ym) => {
-  const staff = requireAdmin(await requireStaff());
+  const staff = requireFdAdmin(await requireStaff());
+  /* The front desk team leader sees the front desk half only. */
+  const shiftsOnly = !isAdmin(staff);
   const today = todayISO();
   const from = addDays(today, -ADMIN_LOOKBACK_DAYS);
   const plan = await loadPlan();
@@ -1159,7 +1171,8 @@ export const getAdminQueue = webMethod(Permissions.SiteMember, async (ym) => {
 
   const seRes = await findAll(
     wixData.query('Sessions').ge('date', from).ascending('date'), 1000);
-  const sessions = seRes.items.filter(visibleTo(staff, testIdsOf(plan.staff)));
+  const sessions = seRes.items.filter(visibleTo(staff, testIdsOf(plan.staff)))
+    .filter(s => !shiftsOnly || s.kind === 'shift');
   const ids = sessions.map(s => s._id);
   const reqRes = await findIn('CoverRequests', 'sessionId', ids, 600);
 
@@ -1219,7 +1232,7 @@ export const getAdminQueue = webMethod(Permissions.SiteMember, async (ym) => {
   /* Open SportsNow to-dos, from today on, whatever month is showing: they are
      the keeper's list, not a monthly report. */
   let sportsnow = null;
-  if (isSnKeeper(staff)) {
+  if (isSnKeeper(staff) && !shiftsOnly) {
     const tRes = await findAll(wixData.query('SportsNowTasks').eq('status', 'open'), 300);
     const [Y, M, D] = today.split('-').map(Number);
     const t1 = new Date(Date.UTC(Y, M - 1, D + 1));
@@ -1236,7 +1249,7 @@ export const getAdminQueue = webMethod(Permissions.SiteMember, async (ym) => {
   }
 
   return { me: pub(staff), view: 'admin', from, today, queue, noAsk, covered: coveredList,
-           unstaffed, sportsnow,
+           unstaffed, sportsnow, scope: shiftsOnly ? 'frontdesk' : 'all',
     counts: {
       /* Settled ones do not count: neither the ones an admin closed nor the
          ones the calendar closed by passing. */
@@ -1246,7 +1259,7 @@ export const getAdminQueue = webMethod(Permissions.SiteMember, async (ym) => {
 });
 
 export const assignCover = webMethod(Permissions.SiteMember, async (requestId) => {
-  const staff = requireAdmin(await requireStaff());
+  const staff = requireFdAdmin(await requireStaff());
   if (typeof requestId !== 'string') throw new Error('BAD_INPUT');
   const r = await wixData.get('CoverRequests', requestId, OPT);
   if (!r) throw new Error('NOT_FOUND');
@@ -1254,6 +1267,7 @@ export const assignCover = webMethod(Permissions.SiteMember, async (requestId) =
   if (r.status === 'declined') throw new Error('DECLINED');
   const s = await wixData.get('Sessions', r.sessionId, OPT);
   if (!s) throw new Error('NOT_FOUND');
+  requireMaySettle(staff, s);
 
   /* The session is written first, deliberately: it is what every screen reads,
      so if the rest fails the worst case is a tidy-up, not a session that says
@@ -1277,7 +1291,7 @@ export const assignCover = webMethod(Permissions.SiteMember, async (requestId) =
 });
 
 export const declineRequest = webMethod(Permissions.SiteMember, async (requestId) => {
-  requireAdmin(await requireStaff());
+  const staff = requireFdAdmin(await requireStaff());
   if (typeof requestId !== 'string') throw new Error('BAD_INPUT');
   const r = await wixData.get('CoverRequests', requestId, OPT);
   if (!r) throw new Error('NOT_FOUND');
@@ -1287,6 +1301,8 @@ export const declineRequest = webMethod(Permissions.SiteMember, async (requestId
      on their month. Two admins with the queue open produce this in one click.
      Changing the cover is the deliberate way to undo an assignment. */
   const s = await wixData.get('Sessions', r.sessionId, OPT);
+  if (!s && !isAdmin(staff)) throw new Error('NOT_FOUND');
+  if (s) requireMaySettle(staff, s);
   if (s && s.status === 'covered' && s.coveredById === r.staffId) {
     throw new Error('IS_COVERING');
   }
@@ -1296,10 +1312,11 @@ export const declineRequest = webMethod(Permissions.SiteMember, async (requestId
 });
 
 export const unassignCover = webMethod(Permissions.SiteMember, async (sessionId) => {
-  requireAdmin(await requireStaff());
+  const staff = requireFdAdmin(await requireStaff());
   if (typeof sessionId !== 'string') throw new Error('BAD_INPUT');
   const s = await wixData.get('Sessions', sessionId, OPT);
   if (!s) throw new Error('NOT_FOUND');
+  requireMaySettle(staff, s);
   s.status = 'open';
   s.coveredById = null;
   await wixData.update('Sessions', s, OPT);
@@ -1323,10 +1340,11 @@ export const unassignCover = webMethod(Permissions.SiteMember, async (sessionId)
    different person on the front desk dropdown and then name the owner back —
    two writes, and no route at all for a class. */
 export const cancelHandover = webMethod(Permissions.SiteMember, async (sessionId) => {
-  requireAdmin(await requireStaff());
+  const staff = requireFdAdmin(await requireStaff());
   if (typeof sessionId !== 'string') throw new Error('BAD_INPUT');
   const s = await wixData.get('Sessions', sessionId, OPT);
   if (!s) throw new Error('NOT_FOUND');
+  requireMaySettle(staff, s);
 
   /* Requests first: a failure between the two leaves a session nobody has asked
      about, which shows up as uncovered and can simply be cancelled again. The
