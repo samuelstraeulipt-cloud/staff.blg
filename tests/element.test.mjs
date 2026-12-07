@@ -1156,11 +1156,22 @@ console.log('\n— the front desk team leader\'s Admin —');
   ok('she gets a Front desk admin tab, last', tabs[tabs.length - 1] === 'Front desk admin', tabs);
   ok('...and no plain Admin or Team absences tab',
     tabs.indexOf('Admin') === -1 && tabs.indexOf('Team absences') === -1, tabs);
-  ok('...the screen is titled for the front desk',
-    (await txt('h1')).some(t => t.indexOf('Front desk admin') > -1), await txt('h1'));
+  ok('...the screen opens on Waiting for you (no title, no stat tiles)',
+    (await txt('h1')).length === 0 && (await txt('.stats')).length === 0 &&
+    (await txt('.card-title'))[0] === 'Waiting for you', await txt('.card-title'));
   ok('...with the Assign button on the shift', (await txt('[data-assign]')).length === 1);
   await set({ view: 'admin', me: ME, scope: 'all', from: '2027-02-01', today: '2027-03-01',
     queue: [], noAsk: [], covered: [], unstaffed: [], sportsnow: null, counts: {} }, 'ready', '');
+  ok('...and so does an admin\'s', (await txt('h1')).length === 0 &&
+    (await txt('.stats')).length === 0 && (await txt('.card-title'))[0] === 'Waiting for you',
+    await txt('.card-title'));
+  await set({ view: 'admin', me: ME, scope: 'all', from: '2027-02-01', today: '2027-03-01',
+    queue: [], noAsk: [], covered: [], unstaffed: [], counts: {},
+    sportsnow: [{ taskId: 't1', name: 'Sculpt', date: '2027-03-02', time: '12:00',
+      fromName: 'Anna Meier', toName: 'Bea Lang', urgent: false }] }, 'ready', '');
+  ok('...the SportsNow card comes after Waiting for you',
+    (await txt('.card-title')).join('|').indexOf('Waiting for you|Update in SportsNow') === 0,
+    await txt('.card-title'));
   const at = await txt('.nav button');
   ok('an admin still has one Admin tab, first', at[0] === 'Admin' &&
     at.indexOf('Front desk admin') === -1, at);

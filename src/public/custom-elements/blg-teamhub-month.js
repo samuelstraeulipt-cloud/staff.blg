@@ -2423,7 +2423,7 @@
          covered:[{sessionId, name, date, time, coveredByName, ownerName}] } */
     _admin(d, message, state) {
       var self = this;
-      var c = d.counts || {}, today = d.today || '';
+      var today = d.today || '';
       /* Who a cancel would take it from, when the queue row is already covered. */
       var coveredName = function (s) {
         var a = (s.requests || []).filter(function (r) { return r.approved; })[0];
@@ -2444,52 +2444,9 @@
         covered = upcomingFirst(d.covered);
       var out = [this._flash(message, state), '<div class="page">'];
 
-      /* The front desk team leader gets this screen with shifts only. */
-      var fdOnly = d.scope === 'frontdesk';
-      out.push(this._head(fdOnly ? 'Front desk admin' : 'Admin',
-        fdOnly ? 'Handed-over front desk shifts — assigning cover is the part that needs you'
-               : 'Absences record themselves — approving cover is the part that needs you'));
-
-      out.push('<div class="hint" style="margin:-4px 0 14px">Every ' +
-        (fdOnly ? 'handed-over shift' : 'recorded absence') + ' from ' +
-        (d.from ? esc(fmtShort(d.from)) : 'the last 30 days') +
-        ' on, soonest first — whatever month it falls in.</div>');
-
-      out.push('<div class="stats">' +
-        statTile(queue.length, 'To approve', queue.length ? 'var(--warn)' : null) +
-        statTile(c.uncovered != null ? c.uncovered : noAsk.length, 'Uncovered',
-          (c.uncovered || noAsk.length) ? 'var(--danger)' : null) +
-        statTile(covered.length, 'Covered', 'var(--green-600)') +
-        statTile(c.handed != null ? c.handed : '—', 'Handed over') +
-        '</div>');
-
-      /* Only for whoever keeps SportsNow in step (the `sportsnow` role): every
-         class whose coach TeamHub changed, until it is changed there too. */
-      var sn = d.sportsnow;
-      if (sn) {
-        out.push('<div class="card" style="margin-bottom:16px"><div class="card-head">' +
-          '<h2 class="card-title">Update in SportsNow</h2>' +
-          '<span class="pill ' + (sn.length ? 'pill-warn' : 'pill-ok') + '">' + sn.length + '</span></div>');
-        if (sn.length) {
-          sn.forEach(function (t) {
-            out.push('<div class="row">' +
-              '<div class="dotcol" style="background:' + (t.urgent ? 'var(--danger)' : 'var(--warn)') + '"></div>' +
-              '<div class="row-main"><div class="row-t">' + esc(t.name) + ' — ' +
-                esc(shortName(t.fromName)) + ' → <b>' + esc(shortName(t.toName)) + '</b></div>' +
-              '<div class="row-s">' + esc(fmtShort(t.date)) + ' · ' + esc(t.time) +
-                (t.urgent ? ' · <span style="color:var(--danger)">today or tomorrow</span>' : '') + '</div></div>' +
-              '<div class="row-actions">' +
-              '<a class="btn btn-quiet btn-sm" target="_blank" rel="noopener" href="https://www.sportsnow.ch/go/blg-sports-club?locale=de&amp;date=' +
-                esc(t.date) + '">Open SportsNow</a>' +
-              '<button class="btn btn-primary btn-sm" data-sndone="' + esc(t.taskId) + '">Done</button>' +
-              '</div></div>');
-          });
-        } else {
-          out.push('<div class="empty">SportsNow is up to date.</div>');
-        }
-        out.push('</div>');
-      }
-
+      /* No title, hint or stat tiles: Sam (7 Dec) — the screen opens straight
+         on what is waiting. The front desk team leader gets the same screen
+         with shifts only (the backend filters it). */
       out.push('<div class="card" style="margin-bottom:16px"><div class="card-head">' +
         '<h2 class="card-title">Waiting for you</h2>' +
         '<span class="pill ' + (queue.length ? 'pill-warn' : 'pill-ok') + '">' + queue.length +
@@ -2535,6 +2492,34 @@
         out.push('<div class="empty">Nothing to decide. Every request has been dealt with.</div>');
       }
       out.push('</div>');
+
+      /* Only for whoever keeps SportsNow in step (the `sportsnow` role): every
+         class whose coach TeamHub changed, until it is changed there too. */
+      var sn = d.sportsnow;
+      if (sn) {
+        out.push('<div class="card" style="margin-bottom:16px"><div class="card-head">' +
+          '<h2 class="card-title">Update in SportsNow</h2>' +
+          '<span class="pill ' + (sn.length ? 'pill-warn' : 'pill-ok') + '">' + sn.length + '</span></div>');
+        if (sn.length) {
+          sn.forEach(function (t) {
+            out.push('<div class="row">' +
+              '<div class="dotcol" style="background:' + (t.urgent ? 'var(--danger)' : 'var(--warn)') + '"></div>' +
+              '<div class="row-main"><div class="row-t">' + esc(t.name) + ' — ' +
+                esc(shortName(t.fromName)) + ' → <b>' + esc(shortName(t.toName)) + '</b></div>' +
+              '<div class="row-s">' + esc(fmtShort(t.date)) + ' · ' + esc(t.time) +
+                (t.urgent ? ' · <span style="color:var(--danger)">today or tomorrow</span>' : '') + '</div></div>' +
+              '<div class="row-actions">' +
+              '<a class="btn btn-quiet btn-sm" target="_blank" rel="noopener" href="https://www.sportsnow.ch/go/blg-sports-club?locale=de&amp;date=' +
+                esc(t.date) + '">Open SportsNow</a>' +
+              '<button class="btn btn-primary btn-sm" data-sndone="' + esc(t.taskId) + '">Done</button>' +
+              '</div></div>');
+          });
+        } else {
+          out.push('<div class="empty">SportsNow is up to date.</div>');
+        }
+        out.push('</div>');
+      }
+
 
       if (noAsk.length) {
         out.push('<div class="card" style="margin-bottom:16px"><div class="card-head">' +
