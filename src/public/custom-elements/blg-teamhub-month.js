@@ -1171,11 +1171,15 @@
         const st = doc.createElement('style');
         st.id = 'blg-teamhub-chrome';
         /* The editor places the element a little below the top of its
-           section; without the header that offset shows as a white strip
-           above the black TeamHub bar, so it goes too. */
+           section, and leaves a 42px margin under it; without the header and
+           footer those show as white strips above the black TeamHub bar and,
+           on a phone, under the bottom tab bar. Both go. On a phone the page
+           behind the app is black too, so pulling past either end (iOS
+           bounce) shows black against the black bars, not white. */
         const box = this.parentElement && this.parentElement.id;
         st.textContent = '#SITE_HEADER,#SITE_FOOTER,#SITE_HEADER-placeholder{display:none !important}' +
-          (box && /^[\w-]+$/.test(box) ? '#' + box + '{margin-top:0 !important}' : '');
+          (box && /^[\w-]+$/.test(box) ? '#' + box + '{margin-top:0 !important;margin-bottom:0 !important}' : '') +
+          '@media (max-width:640px){html,body{background:#000 !important}}';
         (doc.head || doc.documentElement).appendChild(st);
       } catch (e) { /* no page document to touch */ }
     }

@@ -1177,6 +1177,25 @@ console.log('\n— the front desk team leader\'s Admin —');
     at.indexOf('Front desk admin') === -1, at);
 }
 
+console.log('\n— no white strips around the app (Wix box margins) —');
+{
+  const css = await page.evaluate(() => {
+    const old = document.getElementById('blg-teamhub-chrome'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'comp-test1';
+    box.style.margin = '30px 0 42px';
+    const el2 = document.createElement('blg-teamhub-month');
+    box.appendChild(el2); document.body.appendChild(box);
+    const t = (document.getElementById('blg-teamhub-chrome') || {}).textContent || '';
+    const cs = getComputedStyle(box);
+    const out = { t, mt: cs.marginTop, mb: cs.marginBottom };
+    box.remove();
+    return out;
+  });
+  ok('the box around the element loses its top and bottom margin',
+    css.mt === '0px' && css.mb === '0px', css);
+  ok('...and a phone gets a black page behind the app', /max-width:640px\)\{html,body\{background:#000/.test(css.t), css.t);
+}
+
 console.log('\n— errors —');
 ok('no page errors at all', errs.length === 0, errs.slice(0, 4));
 
