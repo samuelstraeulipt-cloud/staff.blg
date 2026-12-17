@@ -722,7 +722,10 @@ const sh1 = db.Sessions.find(x => x.kind === 'shift' && x.date === D1);
 const sh2 = db.Sessions.find(x => x.kind === 'shift' && x.date === D2);
 as('bea');
 await T.requestCover(clsS._id, 'want');
-await T.requestCover(sh1._id, 'want');
+/* A request left over from before shifts became first come, first served
+   (17 Dec): still pending, still settled from Admin. */
+db.CoverRequests.push({ _id: 'legacy1', title: sh1._id + '|bea', sessionId: sh1._id,
+  staffId: 'bea', kind: 'want', status: 'pending' });
 const clsReq = db.CoverRequests.find(r => r.sessionId === clsS._id);
 const shReq = db.CoverRequests.find(r => r.sessionId === sh1._id);
 await threw('plain front desk has no Admin tab', () => T.getAdminQueue(YM), 'NOT_ADMIN');
@@ -758,6 +761,38 @@ as('cara');
 const full = await T.getAdminQueue(YM);
 ok('an admin still sees classes and shifts', full.scope === 'all' &&
   full.queue.some(x => x.kind === 'class'), full.queue);
+
+console.log('\n— front desk shifts are first come, first served —');
+world();
+db.Staff.push({ _id: 'lynn', title: 'Lynn Frei', email: 'lynn@blg.ch', roles: 'frontdesk,fdlead',
+  disciplines: '', colour: '#123456' });
+as('anna');
+await T.recordAbsences([{ kind: 'class', refId: 'c1', date: D1 }, { kind: 'shift', refId: 's1', date: D1 }]);
+const fcS = db.Sessions.find(x => x.kind === 'shift' && x.date === D1);
+const fcC = db.Sessions.find(x => x.kind === 'class' && x.date === D1);
+as('lynn');
+const lb = await T.getOpenBoard(YM);
+ok('the open shift is on offer', lb.mine.some(x => x.sessionId === fcS._id), lb.mine);
+as('bea');
+const took = await T.requestCover(fcS._id, 'want');
+ok('taking a shift says it was taken', took.taken === true, took);
+const fcNow = db.Sessions.find(x => x._id === fcS._id);
+ok('...the shift is covered by whoever took it, no admin in between',
+  fcNow.status === 'covered' && fcNow.coveredById === 'bea', fcNow);
+ok('...and the request reads approved', db.CoverRequests.some(r => r.sessionId === fcS._id &&
+  r.staffId === 'bea' && r.status === 'approved'), db.CoverRequests);
+as('lynn');
+await threw('the second person is too late', () => T.requestCover(fcS._id, 'want'), 'ALREADY_COVERED');
+const lb2 = await T.getOpenBoard(YM);
+ok('...and no longer sees it as open', !lb2.mine.some(x => x.sessionId === fcS._id), lb2.mine);
+as('bea');
+const asked = await T.requestCover(fcC._id, 'want');
+ok('a class is still only a request', !asked.taken &&
+  db.Sessions.find(x => x._id === fcC._id).status === 'open', asked);
+as('cara');
+const fq = await T.getAdminQueue(YM);
+ok('Admin shows the taken shift as covered, nothing waiting for it',
+  fq.covered.some(x => x.sessionId === fcS._id) && !fq.queue.some(x => x.sessionId === fcS._id), fq);
 
 console.log('\n— front desk plan import —');
 world(); as('anna');

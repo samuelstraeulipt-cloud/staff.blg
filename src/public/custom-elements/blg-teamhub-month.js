@@ -2341,8 +2341,16 @@
       var take = mine.filter(function (s) { return s.canTake !== false; });
       var others = mine.filter(function (s) { return s.canTake === false; });
 
+      /* Front desk shifts are first come, first served: Take it and the shift
+         is yours. Classes stay a request an admin confirms. */
+      var anyShift = take.some(function (s) { return s.discipline === 'frontdesk'; });
+      var anyClass = take.some(function (s) { return s.discipline !== 'frontdesk'; });
       out.push(this._head(openLabel(d.me || {}),
-        'Sessions with nobody on them. Request one and an admin confirms it.'));
+        anyShift && !anyClass
+          ? 'Shifts with nobody on them. Take one and it’s yours — first come, first served.'
+          : anyShift
+            ? 'Sessions with nobody on them. A shift is yours when you take it; a class is a request an admin confirms.'
+            : 'Sessions with nobody on them. Request one and an admin confirms it.'));
 
       out.push('<div class="card" style="margin-bottom:16px">' +
         '<div class="card-head"><h2 class="card-title">You can cover these</h2>' +
@@ -2360,7 +2368,10 @@
               (s.discipline === 'frontdesk' ? ' · ' + hrs(s.hours) + ' h' : '') +
               (n ? ' · ' + n + (n === 1 ? ' request' : ' requests') : '') + '</div></div>' +
             discPill(s.discipline) +
-            '<div class="row-actions">' + (s.myRequest
+            '<div class="row-actions">' + (s.discipline === 'frontdesk'
+              ? '<button class="btn btn-primary btn-sm" data-req="' + esc(s.sessionId) +
+                  '" data-kind="want">Take it</button>'
+              : s.myRequest
               ? '<span class="pill pill-warn">' +
                   (s.myRequest === 'want' ? 'Want it' : 'If needed') + '</span>' +
                 '<button class="btn btn-quiet btn-sm" data-withdraw="' + esc(s.sessionId) +
@@ -2371,9 +2382,15 @@
                   '" data-kind="ifneeded">If needed</button>') +
             '</div></div>');
         });
-        out.push('<div class="note-line"><strong>Want it</strong> means you’d like the ' +
-          'session. <strong>If needed</strong> means you can step in if nobody else does — ' +
-          'an admin only falls back to those once the “want it” requests are used up.</div>');
+        if (anyClass) {
+          out.push('<div class="note-line"><strong>Want it</strong> means you’d like the ' +
+            'session. <strong>If needed</strong> means you can step in if nobody else does — ' +
+            'an admin only falls back to those once the “want it” requests are used up.</div>');
+        }
+        if (anyShift) {
+          out.push('<div class="note-line"><strong>Take it</strong> and the shift is yours ' +
+            'straight away — first come, first served. It moves to your month.</div>');
+        }
       } else {
         out.push('<div class="empty">Nothing open that you’re cleared for right now.</div>');
       }

@@ -1196,6 +1196,32 @@ console.log('\n— no white strips around the app (Wix box margins) —');
   ok('...and a phone gets a black page behind the app', /max-width:640px\)\{html,body\{background:#000/.test(css.t), css.t);
 }
 
+console.log('\n— front desk shifts: Take it, first come first served —');
+{
+  const FD = { id: 'lynn', name: 'Lynn Frei', first: 'Lynn', roles: ['frontdesk'], disciplines: [], colour: '#123456' };
+  const q = sel => page.evaluate(s => Array.from(document.querySelector('blg-teamhub-month')
+    .shadowRoot.querySelectorAll(s)).map(x => x.textContent.trim()), sel);
+  const shift = { sessionId: 'sh1', kind: 'shift', name: 'Front desk — Tuesday eve', date: '2027-03-02',
+    time: '16:00–20:00', ownerName: 'Anna Meier', discipline: 'frontdesk', hours: 4, requests: 0 };
+  await set({ view: 'open', me: FD, today: '2027-03-01', mine: [shift], covered: [] }, 'ready', '');
+  ok('a shift offers one button: Take it', JSON.stringify(await q('[data-req]')) === '["Take it"]', await q('[data-req]'));
+  ok('...no Want it / If needed for shifts', !(await q('.row-actions')).join(' ').match(/Want it|If needed/));
+  ok('...and the page says first come, first served',
+    (await q('.page-sub')).join(' ').indexOf('first come, first served') > -1, await q('.page-sub'));
+  const got = await page.evaluate(() => new Promise(res => {
+    const el = document.querySelector('blg-teamhub-month');
+    el.addEventListener('teamhub:request', e => res(e.detail), { once: true });
+    el.shadowRoot.querySelector('[data-req]').click();
+    setTimeout(() => res(null), 500);
+  }));
+  ok('...Take it sends the request for that shift', got && got.sessionId === 'sh1', got);
+  await set({ view: 'open', me: ME, today: '2027-03-01', covered: [], mine: [shift,
+    { sessionId: 'c1', kind: 'class', name: 'Team Up', date: '2027-03-03', time: '18:00',
+      ownerName: 'Bea Lang', discipline: 'group', requests: 0 }] }, 'ready', '');
+  const btns = await q('[data-req]');
+  ok('a class next to it keeps Want it / If needed', btns.join('|') === 'Take it|Want it|If needed', btns);
+}
+
 console.log('\n— errors —');
 ok('no page errors at all', errs.length === 0, errs.slice(0, 4));
 

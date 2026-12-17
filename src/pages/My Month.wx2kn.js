@@ -182,9 +182,14 @@ $w.onReady(async function () {
     'Back on your plan.'));
   el.on('teamhub:hours',    (event) => onHours(event.detail));
 
-  el.on('teamhub:request',  (event) => act(
-    () => requestCover(event.detail.sessionId, event.detail.kind),
-    'Requested. An admin will confirm it — you will see it on your month.'));
+  /* A front desk shift is taken on the spot (first come, first served); a
+     class is a request an admin confirms. The backend says which it was. */
+  el.on('teamhub:request',  (event) => act(async () => {
+    const r = await requestCover(event.detail.sessionId, event.detail.kind);
+    return r && r.taken
+      ? 'The shift is yours. It is on your month (and your calendar, if you subscribed).'
+      : 'Requested. An admin will confirm it — you will see it on your month.';
+  }));
   /* "Stop calendar sync": the old calendar link answers empty from now on. */
   el.on('teamhub:calstop', () => act(() => stopCalendar(),
     'Calendar sync stopped. Your BLG TeamHub calendar empties out by itself — ' +

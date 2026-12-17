@@ -1049,6 +1049,26 @@ export const requestCover = webMethod(Permissions.SiteMember, async (sessionId, 
   /* One request per person per session — asking twice just changes your mind. */
   const title = `${sessionId}|${staff._id}`;
   const found = await wixData.query('CoverRequests').eq('title', title).limit(1).find(OPT);
+
+  /* Front desk shifts are first come, first served (Lynn, 17 Dec): whoever
+     takes an open shift has it at once, nobody approves it. The session is
+     written first, as in assignCover; the request is kept, marked approved,
+     so Admin and the history read the same as an assigned cover. */
+  if (s.kind === 'shift') {
+    s.status = 'covered';
+    s.coveredById = staff._id;
+    await wixData.update('Sessions', s, OPT);
+    if (found.items.length) {
+      const r = found.items[0];
+      r.kind = 'want'; r.status = 'approved';
+      await wixData.update('CoverRequests', r, OPT);
+    } else {
+      await wixData.insert('CoverRequests',
+        { title, sessionId, staffId: staff._id, kind: 'want', status: 'approved' }, OPT);
+    }
+    return { ok: true, taken: true };
+  }
+
   if (found.items.length) {
     const r = found.items[0];
     r.kind = kind; r.status = 'pending';
